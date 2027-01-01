@@ -1,9 +1,9 @@
 name: V94 quality checks
 on:
   push:
-    branches: [v94-cloud-development]
+    branches: [v94-cloud-development, v95-development]
   pull_request:
-    branches: [v94-cloud-development]
+    branches: [v94-cloud-development, v95-development]
 permissions:
   contents: read
 jobs:
