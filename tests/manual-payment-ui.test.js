@@ -17,7 +17,7 @@ test('checkout disables unavailable Sham Cash, reviews the transfer and never tr
  vm.runInContext("selectedSearch={checkIn:'2099-06-01',checkOut:'2099-06-03',adults:2,children:0,rooms:1};selectedHotel={id:1,name:'Test hotel',slug:'test'};",browser.getInternalVMContext());
  await w.bookingForm(1,2);assert.equal(w.document.querySelector('option[value=shamcash_manual]').disabled,true);
  available=true;await w.bookingForm(1,2);
- const form=w.document.getElementById('bookingForm');form.elements.guest_name.value='Test guest';form.elements.guest_phone.value='00000000';form.elements.payment_method.value='shamcash_manual';form.elements.payment_method.onchange();
+ const form=w.document.getElementById('bookingForm');form.elements.guest_name.value='Test guest';form.elements.guest_phone.value='00000000';form.elements.guest_email.value='qa@example.test';form.elements.payment_method.value='shamcash_manual';form.elements.payment_method.onchange();
  assert.match(w.document.getElementById('paymentNote').textContent,/SYP/);form.querySelector('[type=submit]').click();
  assert.match(w.document.getElementById('modalBody').textContent,/960,000 SYP/);w.document.querySelector('#confirmBookingForm [name=accept_stay_terms]').checked=true;w.document.getElementById('confirmBooking').click();
  for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));
