@@ -22,7 +22,7 @@ test('checkout disables unavailable Sham Cash, reviews the transfer and never tr
  assert.match(w.document.getElementById('modalBody').textContent,/960,000 SYP/);w.document.querySelector('#confirmBookingForm [name=accept_stay_terms]').checked=true;w.document.getElementById('confirmBooking').click();
  for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,1);assert.equal(requests[0].expected_transfer_amount,960000);assert.match(requests[0].payment_access_token,/^[a-f0-9]{64}$/);assert.equal(requests[0].accept_stay_terms,true);
- assert.match(w.document.querySelector('.receipt-header').textContent,/بانتظار التأكيد/);assert.doesNotMatch(w.document.querySelector('.receipt-header').textContent,/حجزك مؤكد/);assert.ok(w.document.querySelector('a[href^="/hotel-payment.html#"]'));
+ assert.match(w.document.querySelector('.receipt-header').textContent,/بانتظار تأكيد الفندق/);assert.doesNotMatch(w.document.querySelector('.receipt-header').textContent,/حجزك مؤكد/);assert.ok(w.document.querySelector('a[href^="/hotel-payment.html#"]'));
 });
 test('private receipt renders pending review without another transfer form and escapes review text',async()=>{
   const document=dom(),token='a'.repeat(64),receipt={hotel_name:'Test hotel',room_name:'Room',booking_code:'AQH-123456789012345678',booking_total:80,booking_currency:'USD',amount:960000,currency:'SYP',booking_status:'pending',payment_status:'pending',status:'pending_review',review_note:'<img src=x onerror=alert(1)>',transaction_reference:'123456'};
