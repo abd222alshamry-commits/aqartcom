@@ -1,0 +1,31 @@
+name: Claude Code - Aqartkom owner-controlled
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+jobs:
+  claude:
+    # Activation requires Claude GitHub App, ANTHROPIC_API_KEY secret, and an explicit repo variable.
+    # Only owner-authored @claude comments can start paid runs.
+    if: ${{ vars.CLAUDE_TEAM_ENABLED == 'true' && github.actor == 'abd222alshamry-commits' && contains(github.event.comment.body, '@claude') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: claude-team-${{ github.event.issue.number || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: v95-development
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: '--max-turns 12'
