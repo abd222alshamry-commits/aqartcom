@@ -20,9 +20,9 @@ function createApiRateLimiter({windowMs=60000, limit=180, maxBuckets=10000, prun
         return res.status(429).json({error:'طلبات كثيرة، حاول بعد قليل'});
       }
       bucket = {start:time,count:0};
+      buckets.set(key,bucket);
     }
     bucket.count++;
-    buckets.set(key,bucket);
     if (bucket.count > cleanLimit) return res.status(429).json({error:'طلبات كثيرة، حاول بعد قليل'});
     next();
   };
