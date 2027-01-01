@@ -267,6 +267,7 @@ app.get('/api/office/hotels/:id/finance', requireOfficeMember, async(req,res)=>{
 }catch(e){console.error(e);res.status(500).json({error:'تعذر تحميل الحسابات'});}});
 
 app.patch('/api/office/hotels/:id/commission', requireOfficeMember, async(req,res)=>{try{
+  if(!require('./admin-permissions').full(req.user))return res.status(403).json({error:'تعديل عمولة المنصة متاح لمدير الموقع الكامل فقط'});
   if(!(await ownedHotel(req.params.id,req.office)))return res.status(404).json({error:'الفندق غير موجود'});
   const rate=Math.min(100,Math.max(0,Number(req.body?.rate)||0));
   const r=await pool.query(`UPDATE hotels SET platform_commission_rate=$1,updated_at=NOW() WHERE id=$2 RETURNING id,platform_commission_rate`,[rate,req.params.id]);
