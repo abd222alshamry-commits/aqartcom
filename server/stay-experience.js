@@ -50,6 +50,17 @@ function register(app,{pool,getCurrentUser,syncHotel,stay,receipt,bookingApprova
  app.get('/api/stays/bookings',async(req,res)=>{try{res.set('Cache-Control','no-store');const user=await getCurrentUser(req);if(!user)return res.json({data:[],signed_in:false});res.json({data:(await pool.query(bookingSelect+' WHERE b.user_id=$1 ORDER BY b.created_at DESC LIMIT 50',[user.id])).rows.map(present),signed_in:true});}catch(e){send(res,e);}});
  app.get('/api/stays/booking/:code',async(req,res)=>{try{res.set('Cache-Control','no-store');if(!/^AQH-[A-Z0-9]{6,36}$/.test(req.params.code))throw error(404,'الحجز غير موجود');const b=(await pool.query(bookingSelect+' WHERE b.booking_code=$1',[req.params.code])).rows[0];if(!b)throw error(404,'الحجز غير موجود');res.json({data:present(b)});}catch(e){send(res,e);}});
  app.post('/api/stays/booking/:code/cancel',async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  // Registered bookings cannot be cancelled by anyone who merely finds the
+  // booking code. Anonymous guest bookings need a separate access-token flow.
+  try{
+   const ownership=(await pool.query('SELECT user_id FROM hotel_bookings WHERE booking_code=$1',[req.params.code])).rows[0];
+   if(!ownership)throw error(404,'الحجز غير موجود');
+   if(ownership.user_id!=null){
+    const user=await getCurrentUser(req);
+    if(!require('./request-safety').canAccessBooking(user,ownership.user_id))throw error(404,'الحجز غير موجود');
+   }
+  }catch(e){return send(res,e);}
   if(bookingApproval){try{const result=await bookingApproval.cancelGuest(req.params.code,req.body?.reason);return res.json({...result,data:present(result.data)});}catch(e){return send(res,e);}}
   let client,transaction=false;
   try{
