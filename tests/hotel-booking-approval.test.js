@@ -14,7 +14,7 @@ test('hotel approval, scoped decisions and durable notifications stay consistent
  const app=express();app.use(express.json());mobile.register(app,{pool,getCurrentUser:async()=>guest,syncHotel:async()=>{},bookingApproval:service});
  const auth=(req,res,next)=>{const id=Number(req.get('x-user'));if(!id)return res.status(401).json({error:'auth'});req.user={id,role:'user'};req.office={id:null,owner_id:id};next();};
  const ownedHotel=async(id,office)=>(await db.query('SELECT * FROM hotels WHERE id=$1 AND owner_id=$2',[id,office.owner_id])).rows[0];service.register(app,{requireOfficeMember:auth,ownedHotel});
- const rendered=[];require('../server/hotel-booking-document').register(app,{pool,requireOfficeMember:auth,ownedHotel,renderPdf:async data=>{rendered.push(data);return Buffer.from('%PDF-booking-test');}});
+ const rendered=[];require('../server/hotel-booking-document').register(app,{pool,getCurrentUser:async req=>[owner,guest,other].find(u=>String(u.id)===req.get('x-user'))||null,requireOfficeMember:auth,ownedHotel,renderPdf:async data=>{rendered.push(data);return Buffer.from('%PDF-booking-test');}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));const base='http://127.0.0.1:'+server.address().port;
  async function req(path,body,who,method='POST',origin){const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(who?{'x-user':who}:{}),...(origin?{Origin:origin}:{})},...(method!=='GET'?{body:JSON.stringify(body)}:{})});return {status:r.status,cacheControl:r.headers.get('cache-control'),...await r.json()};}
  const make=()=>({hotel_id:h.id,room_id:room.id,check_in:'2099-10-01',check_out:'2099-10-03',adults:2,rooms_count:1,guest_name:'Guest',guest_phone:'12345678',guest_email:guest.email,expected_total:100,expected_currency:'USD',payment_method:'pay_at_hotel',idempotency_key:crypto.randomUUID()});
@@ -26,9 +26,11 @@ test('hotel approval, scoped decisions and durable notifications stay consistent
  assert.equal((await fetch(base+pdfPath)).status,401);
  assert.equal((await fetch(base+pdfPath,{headers:{'x-user':String(other.id)}})).status,404);
  const pdf=await fetch(base+pdfPath,{headers:{'x-user':String(owner.id)}});assert.equal(pdf.status,200);assert.match(pdf.headers.get('content-type'),/application\/pdf/);assert.match(pdf.headers.get('content-disposition'),/attachment/);assert.match(pdf.headers.get('cache-control'),/no-store/);assert.equal(await pdf.text(),'%PDF-booking-test');assert.equal(rendered[0].status,'pending');assert.equal(rendered[0].guest_email,undefined);
- const guestPdf=await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document.pdf');assert.equal(guestPdf.status,200);
+ assert.equal((await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document.pdf')).status,404);
+ assert.equal((await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document.pdf',{headers:{'x-user':String(other.id)}})).status,404);
+ const guestPdf=await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document.pdf',{headers:{'x-user':String(guest.id)}});assert.equal(guestPdf.status,200);
  assert.equal((await fetch(base+'/api/stays/booking/AQH-UNKNOWN123/document.pdf')).status,404);
- const docPage=await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document');assert.equal(docPage.status,200);assert.match(docPage.headers.get('content-security-policy'),/default-src 'none'/);assert.match(await docPage.text(),/downloadBookingDocument/);
+ const docPage=await fetch(base+'/api/stays/booking/'+booking.booking_code+'/document',{headers:{'x-user':String(guest.id)}});assert.equal(docPage.status,200);assert.match(docPage.headers.get('content-security-policy'),/default-src 'none'/);assert.match(await docPage.text(),/downloadBookingDocument/);
  const deliverySettings=`/api/office/hotels/${h.id}/booking-notifications`;
  assert.equal((await req(deliverySettings,null,null,'GET')).status,401);
  assert.equal((await req(deliverySettings,null,other.id,'GET')).status,404);

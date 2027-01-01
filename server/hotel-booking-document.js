@@ -79,7 +79,8 @@ async function verifyRenderer(renderPdf){
   const buffer=await renderPdf(data);return {ready:buffer.subarray(0,5).equals(Buffer.from('%PDF-'))};
  }catch(error){return {ready:false,code:'PDF_RENDER_FAILED',stage:error.stage||'unknown',reason:error.reason||'RENDER_ERROR'};}
 }
-function register(app,{pool,requireOfficeMember,ownedHotel,renderPdf}){
+function register(app,{pool,getCurrentUser,requireOfficeMember,ownedHotel,renderPdf}){
+ if(typeof getCurrentUser!=='function')throw new TypeError('getCurrentUser is required to protect registered booking documents');
  const select='SELECT b.*,h.name hotel_name,h.city hotel_city,h.district hotel_district,r.name room_name FROM hotel_bookings b JOIN hotels h ON h.id=b.hotel_id JOIN hotel_rooms r ON r.id=b.room_id';
  const handle=manager=>async(req,res)=>{
   res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'});
@@ -88,6 +89,9 @@ function register(app,{pool,requireOfficeMember,ownedHotel,renderPdf}){
    if(!manager&&!validCode(req.params.code))return res.status(404).json({error:'الحجز غير موجود'});
    const b=(await pool.query(select+(manager?' WHERE b.id=$1 AND b.hotel_id=$2':' WHERE b.booking_code=$1'),manager?[req.params.id,req.params.hotelId]:[req.params.code])).rows[0];
    if(!b)return res.status(404).json({error:'الحجز غير موجود'});
+   // Possession of a booking code does not authorize documents for signed-in customers.
+   // Legacy anonymous bookings remain available pending a separate guest access-token rollout.
+   if(!manager&&b.user_id!=null&&!require('./request-safety').canAccessBooking(await getCurrentUser(req),b.user_id))return res.status(404).json({error:'الحجز غير موجود'});
    const data=snapshot(b);
    if(req.path.endsWith('.pdf')){const buffer=await renderPdf(data);res.type('pdf').set('Content-Disposition',`attachment; filename="Aqartkom-${String(b.booking_code).replace(/[^A-Z0-9-]/g,'')}.pdf"`).send(buffer);}
    else{res.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.type('html').send(renderHtml(data,{interactive:true,pdfHref:req.path+'.pdf'}));}

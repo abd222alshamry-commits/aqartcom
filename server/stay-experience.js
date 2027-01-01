@@ -48,7 +48,16 @@ function register(app,{pool,getCurrentUser,syncHotel,stay,receipt,bookingApprova
  const bookingSelect=`SELECT b.*,h.name hotel_name,h.city hotel_city,h.district hotel_district,r.name room_name FROM hotel_bookings b JOIN hotels h ON h.id=b.hotel_id JOIN hotel_rooms r ON r.id=b.room_id`;
  const present=b=>({...receipt(b,b.hotel_name,b.room_name),hotel_city:b.hotel_city,hotel_district:b.hotel_district,can_cancel:['pending','confirmed'].includes(b.status)&&(b.approval_status==='pending'||(!!b.cancellation_deadline&&Date.now()<=new Date(b.cancellation_deadline).getTime())),refund_eligible:b.payment_status==='paid'});
  app.get('/api/stays/bookings',async(req,res)=>{try{res.set('Cache-Control','no-store');const user=await getCurrentUser(req);if(!user)return res.json({data:[],signed_in:false});res.json({data:(await pool.query(bookingSelect+' WHERE b.user_id=$1 ORDER BY b.created_at DESC LIMIT 50',[user.id])).rows.map(present),signed_in:true});}catch(e){send(res,e);}});
- app.get('/api/stays/booking/:code',async(req,res)=>{try{res.set('Cache-Control','no-store');if(!/^AQH-[A-Z0-9]{6,36}$/.test(req.params.code))throw error(404,'الحجز غير موجود');const b=(await pool.query(bookingSelect+' WHERE b.booking_code=$1',[req.params.code])).rows[0];if(!b)throw error(404,'الحجز غير موجود');res.json({data:present(b)});}catch(e){send(res,e);}});
+ app.get('/api/stays/booking/:code',async(req,res)=>{try{
+  res.set('Cache-Control','private, no-store');
+  if(!/^AQH-[A-Z0-9]{6,36}$/.test(req.params.code))throw error(404,'الحجز غير موجود');
+  const b=(await pool.query(bookingSelect+' WHERE b.booking_code=$1',[req.params.code])).rows[0];
+  if(!b)throw error(404,'الحجز غير موجود');
+  // Registered bookings are private to the booking owner or unrestricted site admin.
+  // Anonymous legacy bookings keep their current lookup until guest proof-of-access ships.
+  if(b.user_id!=null&&!require('./request-safety').canAccessBooking(await getCurrentUser(req),b.user_id))throw error(404,'الحجز غير موجود');
+  res.json({data:present(b)});
+ }catch(e){send(res,e);}});
  app.post('/api/stays/booking/:code/cancel',async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   // Registered bookings cannot be cancelled by anyone who merely finds the
