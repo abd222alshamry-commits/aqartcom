@@ -14,7 +14,7 @@ Official guide: https://code.claude.com/docs/en/github-actions
 1. Install the Claude GitHub App for **this repository only** and review its requested permissions.
 2. Add a GitHub Actions repository secret `ANTHROPIC_API_KEY` (or adapt the workflow for `CLAUDE_CODE_OAUTH_TOKEN`) using GitHub Settings; never paste it into chat, issues or commits.
 3. Create repository Actions variable `CLAUDE_TEAM_ENABLED` with value `true`. This explicit switch prevents accidental activation.
-4. GitHub's issue-comment workflows only run when their workflow exists on the **default `main` branch**. The ready workflow is in `v95-development`; copy/merge **only `.github/workflows/claude-team.yml`** into `main` to activate owner-only `@claude` comments. Do not merge the entire V95 development branch into main just for this.
+4. The owner-only workflow `.github/workflows/claude-team.yml` is **already present on GitHub's default `main` branch** (commit `55c59a504b47b97e74de737e1be20a914d2b6455`), and also in `v95-development`. GitHub issue comments can trigger it **only after** both the Claude GitHub App/credential and the explicit repository variable in step 3 are configured. It checks out `v95-development`; do not merge the full V95 branch into `main`.
 5. On issue comments written by repository owner `abd222alshamry-commits`, type `@claude implement this issue on a feature branch and open a PR into v95-development. Do not merge or deploy.`
 6. Verify first workflow run, submitted PR target and CI. Stop and revoke workflow variable if behavior differs. Each run may incur GitHub and Anthropic usage costs.
 
