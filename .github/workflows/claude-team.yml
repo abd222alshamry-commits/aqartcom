@@ -28,4 +28,6 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          base_branch: v95-development
+          branch_prefix: claude/v95-
           claude_args: '--max-turns 12'
