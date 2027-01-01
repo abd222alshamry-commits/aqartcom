@@ -119,10 +119,15 @@ async function requireAuth(req, res, next) {
 async function ensureAdminFromEnv(){
   const email=normalizeEmail(process.env.ADMIN_EMAIL);
   if(!email)return;
-  const existing=(await pool.query('SELECT id FROM users WHERE LOWER(email)=LOWER($1)',[email])).rows[0];
+  const existing=(await pool.query('SELECT id,role,admin_permissions FROM users WHERE LOWER(email)=LOWER($1)',[email])).rows[0];
   if(existing){
-    await pool.query("UPDATE users SET role='admin',admin_permissions=NULL,is_active=TRUE,updated_at=NOW() WHERE id=$1",[existing.id]);
-    console.log('Owner admin ready:',email,'existing account');
+    // A public signup only proves control of a password, not ownership of the email.
+    // Never promote an existing user or limited administrator by matching ADMIN_EMAIL.
+    if(existing.role!=='admin'||existing.admin_permissions!==null){
+      console.error('Owner bootstrap blocked: configured owner email belongs to an account requiring manual verification');
+      return;
+    }
+    console.log('Owner admin ready:',email,'existing full-admin account');
     return;
   }
   const password=String(process.env.ADMIN_PASSWORD||'');
