@@ -230,7 +230,7 @@ async function dispatchSavedSearchNotification(s,property){
 
 const bookingDocuments=require('./hotel-booking-document');
 const renderBookingPdf=bookingDocuments.createPdfRenderer();
-bookingDocuments.register(app,{pool,requireOfficeMember,ownedHotel,renderPdf:renderBookingPdf});
+bookingDocuments.register(app,{pool,getCurrentUser,requireOfficeMember,ownedHotel,renderPdf:renderBookingPdf});
 bookingDocuments.verifyRenderer(renderBookingPdf).then(result=>console.log('Hotel booking PDF verification:',JSON.stringify(result)));
 const bookingApproval=require('./hotel-booking-approval').createService({pool,syncHotel,
  emailReady:()=>notificationConfig().emailReady,pushReady:()=>notificationConfig().pushReady,
