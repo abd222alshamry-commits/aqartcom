@@ -17,12 +17,12 @@ test('checkout disables unavailable Sham Cash, reviews the transfer and never tr
  vm.runInContext("selectedSearch={checkIn:'2099-06-01',checkOut:'2099-06-03',adults:2,children:0,rooms:1};selectedHotel={id:1,name:'Test hotel',slug:'test'};",browser.getInternalVMContext());
  await w.bookingForm(1,2);assert.equal(w.document.querySelector('option[value=shamcash_manual]').disabled,true);
  available=true;await w.bookingForm(1,2);
- const form=w.document.getElementById('bookingForm');form.elements.guest_name.value='Test guest';form.elements.guest_phone.value='00000000';form.elements.payment_method.value='shamcash_manual';form.elements.payment_method.onchange();
+ const form=w.document.getElementById('bookingForm');form.elements.guest_name.value='Test guest';form.elements.guest_phone.value='00000000';form.elements.guest_email.value='qa@example.test';form.elements.payment_method.value='shamcash_manual';form.elements.payment_method.onchange();
  assert.match(w.document.getElementById('paymentNote').textContent,/SYP/);form.querySelector('[type=submit]').click();
- assert.match(w.document.getElementById('modalBody').textContent,/960,000 SYP/);w.document.querySelector('[name=accept_stay_terms]').checked=true;w.document.getElementById('confirmBooking').click();
+ assert.match(w.document.getElementById('modalBody').textContent,/960,000 SYP/);w.document.querySelector('#confirmBookingForm [name=accept_stay_terms]').checked=true;w.document.getElementById('confirmBooking').click();
  for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,1);assert.equal(requests[0].expected_transfer_amount,960000);assert.match(requests[0].payment_access_token,/^[a-f0-9]{64}$/);assert.equal(requests[0].accept_stay_terms,true);
- assert.match(w.document.querySelector('.receipt-header').textContent,/بانتظار التأكيد/);assert.doesNotMatch(w.document.querySelector('.receipt-header').textContent,/حجزك مؤكد/);assert.ok(w.document.querySelector('a[href^="/hotel-payment.html#"]'));
+ assert.match(w.document.querySelector('.receipt-header').textContent,/بانتظار تأكيد الفندق/);assert.doesNotMatch(w.document.querySelector('.receipt-header').textContent,/حجزك مؤكد/);assert.ok(w.document.querySelector('a[href^="/hotel-payment.html#"]'));
 });
 test('private receipt renders pending review without another transfer form and escapes review text',async()=>{
   const document=dom(),token='a'.repeat(64),receipt={hotel_name:'Test hotel',room_name:'Room',booking_code:'AQH-123456789012345678',booking_total:80,booking_currency:'USD',amount:960000,currency:'SYP',booking_status:'pending',payment_status:'pending',status:'pending_review',review_note:'<img src=x onerror=alert(1)>',transaction_reference:'123456'};

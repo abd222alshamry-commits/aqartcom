@@ -67,7 +67,7 @@ test('a slow earlier hotel response cannot replace the current chalet rooms',asy
 });
 test('a slow tab response cannot replace the tab the user selected afterwards',async t=>{
  const {w}=await page(t);let resolve;
- w.fetch=()=>new Promise(done=>{resolve=done;});const pending=w.showTab('bookings');
+ let blocked=false;w.fetch=()=>!blocked?(blocked=true,new Promise(done=>{resolve=done;})):Promise.resolve({ok:true,json:async()=>({data:[]})});const pending=w.showTab('bookings');
  await w.showTab('rooms');resolve({ok:true,json:async()=>({data:[]})});await pending;
  assert.match(w.document.querySelector('#panel h2').textContent,/الغرف والوحدات والأسعار/);
  assert.equal(w.document.querySelector('.tabs .active').dataset.tab,'rooms');

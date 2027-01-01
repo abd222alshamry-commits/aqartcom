@@ -1,0 +1,23 @@
+name: V94 dependency security audit
+on:
+  push:
+    branches: [v94-cloud-development]
+  pull_request:
+    branches: [v94-cloud-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  production-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Audit production dependencies (moderate and higher)
+        run: npm audit --omit=dev --audit-level=moderate

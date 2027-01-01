@@ -46,9 +46,9 @@ function worker() {
 test('offline cache excludes personal pages and removes only app-owned older caches', async () => {
   const w = worker(); let work;
   w.handlers.install({waitUntil: p => work = p}); await work;
-  assert.deepEqual(w.cached, ['/site-ui.js', '/site-ui.css', '/offline.html', '/icons/icon-192.png', '/icons/icon-512.png', '/sol.html', '/sol.css', '/sol.js', '/sol-config.js', '/sol-knowledge.js', '/sol-storage.js', '/sol-worker.js', '/manifest.webmanifest']);
+  assert.deepEqual(w.cached, ['/site-ui.js', '/site-ui.css', '/offline.html', '/icons/icon-192.png', '/icons/icon-512.png', '/sol.html', '/sol.css', '/sol.js', '/sol-voice.js', '/sol-config.js', '/sol-knowledge.js', '/sol-storage.js', '/sol-worker.js', '/manifest.webmanifest']);
   w.handlers.activate({waitUntil: p => work = p}); await work;
-  assert.deepEqual(w.deleted, ['aqartkom-v60-shell-v1', 'aqartkom-v92-public-v1', 'aqartkom-v93-theme-v1']);
+  assert.deepEqual(w.deleted, ['aqartkom-v60-shell-v1', 'aqartkom-v92-public-v1', 'aqartkom-v93-theme-v1', 'aqartkom-v93-sol-shell-v2']);
 });
 test('API and attachments never receive cached responses; navigation gets offline page', async () => {
   const w = worker();

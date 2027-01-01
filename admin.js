@@ -1,4 +1,4 @@
-const app=document.getElementById('app'),toast=document.getElementById('toast');let tab='overview';
+const app=document.getElementById('app'),toast=document.getElementById('toast');let tab='owner-center';
 const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 function show(m){toast.textContent=m;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2400)}
 async function api(url,opt={}){opt.credentials='same-origin';const r=await fetch(url,opt),j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'حدث خطأ');e.status=r.status;throw e;}return j}

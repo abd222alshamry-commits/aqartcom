@@ -1,0 +1,26 @@
+name: V94 quality checks
+on:
+  push:
+    branches: [v94-cloud-development]
+  pull_request:
+    branches: [v94-cloud-development]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install FFmpeg for media integration tests
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: JavaScript syntax checks
+        run: npm run check
+      - name: Unit tests
+        run: npm test
