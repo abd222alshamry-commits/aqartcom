@@ -28,7 +28,7 @@ async function bootstrap() {
 await ensureSchema();
 
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','SAMEORIGIN');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('Permissions-Policy','camera=(), geolocation=(self), microphone=(self)');if(isProduction)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');next();});
-const rateBuckets=new Map(); app.use('/api',(req,res,next)=>{const key=req.ip||'unknown',now=Date.now(),windowMs=60000,limit=Number(process.env.API_RATE_LIMIT_PER_MINUTE||180);let b=rateBuckets.get(key);if(!b||now-b.start>windowMs)b={start:now,count:0};b.count++;rateBuckets.set(key,b);if(b.count>limit)return res.status(429).json({error:'طلبات كثيرة، حاول بعد قليل'});next();});
+app.use('/api',require('./api-rate-limit').createApiRateLimiter({limit:Number(process.env.API_RATE_LIMIT_PER_MINUTE||180)}));
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(x=>x.trim()) : (isProduction ? false : true), credentials: true }));
 app.use(express.text({ type: ['application/xml','text/xml','application/*+xml'], limit: '2mb' }));
 app.use(express.json({ limit: '1mb' }));
@@ -75,13 +75,7 @@ function setSessionCookie(res, token) {
 function clearSessionCookie(res) {
   res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: isProduction, sameSite: 'lax', path: '/' });
 }
-function parseCookies(req) {
-  const header = req.headers.cookie || '';
-  return Object.fromEntries(header.split(';').filter(Boolean).map(part => {
-    const i = part.indexOf('=');
-    return [part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim())];
-  }));
-}
+function parseCookies(req) { return require('./request-safety').parseCookieHeader(req.headers.cookie); }
 
 async function createSession(userId, res) {
   const token = newToken();
@@ -197,7 +191,9 @@ async function sendEmailNotification(user, title, body, propertyId){
   if(!nodemailer || !process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error('SMTP غير مضبوط');
   const transporter=nodemailer.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:String(process.env.SMTP_SECURE||'false')==='true',auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
   const base=process.env.APP_URL||`http://localhost:${port}`;
-  await transporter.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to:user.email,subject:title,text:`${body}\n${propertyId?base+'/property.html?id='+propertyId:''}`,html:`<div dir="rtl" style="font-family:Arial"><h2>${title}</h2><p>${body}</p>${propertyId?`<p><a href="${base}/property.html?id=${encodeURIComponent(propertyId)}">عرض العقار</a></p>`:''}</div>`});
+  const {escapeHtml}=require('./request-safety');
+  const safeLink=propertyId?escapeHtml(base+'/property.html?id='+encodeURIComponent(propertyId)):'';
+  await transporter.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to:user.email,subject:title,text:`${body}\n${propertyId?base+'/property.html?id='+encodeURIComponent(propertyId):''}`,html:`<div dir="rtl" style="font-family:Arial"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(body).replace(/\n/g,'<br>')}</p>${propertyId?`<p><a href="${safeLink}">عرض العقار</a></p>`:''}</div>`});
 }
 async function sendPushNotification(userId,title,body,propertyId){
   if(!webpush || !process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) throw new Error('Push غير مضبوط');
@@ -246,13 +242,31 @@ bookingApproval.register(app,{requireOfficeMember,ownedHotel});
 bookingApproval.start();
 
 // ---------------- V20 Hotel finance, cancellation, calendar ----------------
+// Legacy private booking endpoints: the booking code by itself is not authorization.
+// Guest-facing receipt flows are handled separately by stay-experience.js and
+// still need a dedicated guest access-token migration before they can be locked down.
+async function authorizedBooking(req,res){
+  res.set('Cache-Control','private, no-store');
+  const user=await getCurrentUser(req);
+  if(!user){res.status(401).json({error:'يجب تسجيل الدخول لعرض أو إلغاء هذا الحجز'});return null;}
+  const row=(await pool.query('SELECT user_id FROM hotel_bookings WHERE booking_code=$1',[req.params.code])).rows[0];
+  if(!row||!require('./request-safety').canAccessBooking(user,row.user_id)){
+    res.status(404).json({error:'الحجز غير موجود'});return null;
+  }
+  return user;
+}
 app.get('/api/hotel-bookings/:code', async(req,res)=>{try{
+  if(!await authorizedBooking(req,res))return;
   const r=await pool.query(`SELECT b.*,h.name hotel_name,r.name room_name FROM hotel_bookings b JOIN hotels h ON h.id=b.hotel_id JOIN hotel_rooms r ON r.id=b.room_id WHERE b.booking_code=$1 LIMIT 1`,[req.params.code]);
-  if(!r.rows[0]) return res.status(404).json({error:'الحجز غير موجود'});
-  res.json({data:r.rows[0]});
+  if(!r.rows[0])return res.status(404).json({error:'الحجز غير موجود'});
+  res.json({data:require('./request-safety').safeBooking(r.rows[0])});
 }catch(e){res.status(500).json({error:'تعذر تحميل الحجز'});}});
 
-app.post('/api/hotel-bookings/:code/cancel',async(req,res)=>{try{res.json(await bookingApproval.cancelGuest(req.params.code,req.body?.reason));}catch(e){res.status(e.status||500).json({error:e.status?e.message:'تعذر إلغاء الحجز'});}});
+app.post('/api/hotel-bookings/:code/cancel',async(req,res)=>{try{
+  if(!await authorizedBooking(req,res))return;
+  const result=await bookingApproval.cancelGuest(req.params.code,req.body?.reason);
+  res.json({...result,data:require('./request-safety').safeBooking(result.data)});
+}catch(e){res.status(e.status||500).json({error:e.status?e.message:'تعذر إلغاء الحجز'});}});
 
 app.get('/api/office/hotels/:id/finance', requireOfficeMember, async(req,res)=>{try{
   if(!(await ownedHotel(req.params.id,req.office)))return res.status(404).json({error:'الفندق غير موجود'});
@@ -269,7 +283,8 @@ app.get('/api/office/hotels/:id/finance', requireOfficeMember, async(req,res)=>{
 app.patch('/api/office/hotels/:id/commission', requireOfficeMember, async(req,res)=>{try{
   if(!require('./admin-permissions').full(req.user))return res.status(403).json({error:'تعديل عمولة المنصة متاح لمدير الموقع الكامل فقط'});
   if(!(await ownedHotel(req.params.id,req.office)))return res.status(404).json({error:'الفندق غير موجود'});
-  const rate=Math.min(100,Math.max(0,Number(req.body?.rate)||0));
+  const rate=require('./request-safety').commissionRate(req.body?.rate);
+  if(rate===null)return res.status(400).json({error:'أدخل عمولة صحيحة من 0 إلى 100 وبحد أقصى ثلاثة أرقام عشرية'});
   const r=await pool.query(`UPDATE hotels SET platform_commission_rate=$1,updated_at=NOW() WHERE id=$2 RETURNING id,platform_commission_rate`,[rate,req.params.id]);
   res.json({data:r.rows[0]});
 }catch(e){res.status(500).json({error:'تعذر تعديل نسبة العمولة'});}});
